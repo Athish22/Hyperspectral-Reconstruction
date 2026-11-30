@@ -1,8 +1,7 @@
 # Camera-aware spectral recovery: RGB → 31-band hyperspectral
 
 A pretrained NTIRE-2022 network (MST++) performs poorly on data from a camera it wasn't trained for.
-Fine-tuning it with an **explicit camera forward model** recovers most of the lost accuracy. This
-works in about 35 minutes on a laptop CPU, with no GPU.
+Fine-tuning it with an **explicit camera forward model** recovers most of the lost accuracy. 
 
 **Interactive demo:** <!-- add your shared artifact link here --> click any pixel of a held-out scene to compare
 ground-truth and recovered spectra, view per-pixel error maps, and step through individual bands.
@@ -103,14 +102,6 @@ models/       fine-tuned checkpoint + training log
 results/      metrics (json + markdown)
 web/          interactive demo page and its data
 ```
-
-## Limitations and next steps
-
-- CAVE is small, indoor-only and uses a single illuminant, and the RGB images are simulated.
-- Next steps: measured sensor responses, illuminant randomisation, a re-projection consistency loss
-  (`‖S·ĉ − rgb‖`), and validation against spectrometer measurements.
-- For snapshot hyperspectral cameras, the same forward-model-first approach carries over to
-  pan-sharpening and to fusing a low-resolution spectral cube with a high-resolution panchromatic image.
 
 ## Credits
 
