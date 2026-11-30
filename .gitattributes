@@ -1,0 +1,10 @@
+# Consistent LF endings on every OS
+* text=auto eol=lf
+
+# Binary: never normalise or text-diff
+*.pth  binary
+*.onnx binary
+*.png  binary
+
+# Generated demo data: keep out of diffs and language stats
+web/data/*.json -diff linguist-generated

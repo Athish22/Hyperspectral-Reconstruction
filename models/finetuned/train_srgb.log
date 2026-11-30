@@ -1,0 +1,21 @@
+step 0 (pretrained) {'MRAE': 0.6343253739178181, 'RMSE': 0.13627878297120333, 'PSNR': 17.885868191719055, 'SAM': 22.40285623073578}
+step 50/1500 loss 0.1975  2.56s/step  eta 61.8 min
+step 100/1500 loss 0.1626  2.60s/step  eta 60.7 min
+step 150/1500 loss 0.2256  2.54s/step  eta 57.1 min
+step 200/1500 loss 0.0910  2.63s/step  eta 56.9 min
+step 250/1500 loss 0.1124  2.76s/step  eta 57.4 min
+eval step 250: {'MRAE': 0.17314994428306818, 'RMSE': 0.03726398106664419, 'PSNR': 28.86539626121521, 'SAM': 10.601081550121307}  * saved
+step 300/1500 loss 0.0734  2.86s/step  eta 57.2 min
+step 350/1500 loss 0.1275  2.82s/step  eta 54.1 min
+step 400/1500 loss 0.1060  2.83s/step  eta 51.8 min
+step 450/1500 loss 0.1045  2.80s/step  eta 49.0 min
+step 500/1500 loss 0.0880  2.81s/step  eta 46.8 min
+eval step 500: {'MRAE': 0.15906158741563559, 'RMSE': 0.035318001406267285, 'PSNR': 29.48927092552185, 'SAM': 10.047475457191467}  * saved
+step 550/1500 loss 0.0868  2.88s/step  eta 45.7 min
+step 600/1500 loss 0.0860  2.92s/step  eta 43.9 min
+step 650/1500 loss 0.1257  2.91s/step  eta 41.3 min
+step 700/1500 loss 0.0996  2.94s/step  eta 39.3 min
+step 750/1500 loss 0.0790  2.96s/step  eta 37.0 min
+eval step 750: {'MRAE': 0.15308432653546333, 'RMSE': 0.032630124129354954, 'PSNR': 30.3298921585083, 'SAM': 9.764750003814697}  * saved
+step 800/1500 loss 0.1135  2.93s/step  eta 34.1 min
+step 850/1500 loss 0.0832  2.88s/step  eta 31.2 min

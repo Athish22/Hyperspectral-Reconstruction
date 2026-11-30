@@ -1,0 +1,374 @@
+<title>RGB to Hyperspectral Recovery</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: lab-notebook column; one instrument panel (image | spectrum) as the centrepiece, results and method around it. */
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --fg: #14171c; --muted: #5b6472; --line: #dde1e7;
+  --accent: #0f6fb8; --gt: #14171c; --m0: #8a93a0; --m1: #d9731a; --m2: #0f6fb8; --m3: #8b3fb3;
+  --good: #1d7f4e; --bad: #b3372b;
+  --f-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1216; --panel: #171b21; --fg: #e6e9ee; --muted: #98a2b1; --line: #2a313b;
+  --accent: #4ea3e8; --gt: #e6e9ee; --m0: #7d8795; --m1: #f0954a; --m2: #4ea3e8; --m3: #b77ce0;
+  --good: #49b57c; --bad: #ec6f62; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f1216; --panel: #171b21; --fg: #e6e9ee; --muted: #98a2b1; --line: #2a313b;
+  --accent: #4ea3e8; --gt: #e6e9ee; --m0: #7d8795; --m1: #f0954a; --m2: #4ea3e8; --m3: #b77ce0;
+  --good: #49b57c; --bad: #ec6f62; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 15px/1.55 var(--f-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 48px; }
+.wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 40px; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; letter-spacing: -0.01em; }
+h1 { font-size: clamp(1.9rem, 4vw, 2.7rem); line-height: 1.1; }
+h2 { font-size: 1.35rem; }
+h3 { font-size: 1rem; }
+p { margin: 0; max-width: 68ch; }
+.muted { color: var(--muted); }
+.mono, td.num, .tnum { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+.eyebrow { font: 500 12px var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+header { display: grid; gap: 14px; padding-top: 40px; }
+.spectrum-rule { height: 6px; border-radius: 3px; max-width: 420px;
+  background: linear-gradient(90deg, #6a00c8, #2a3cff 14%, #00a6ff 28%, #00d27a 45%, #c8e600 60%, #ffb000 72%, #ff4a00 86%, #b00000); }
+section { display: grid; gap: 16px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; min-width: 0; }
+
+/* results tables */
+.tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 20px; }
+.tscroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font: 500 12px var(--f-mono); color: var(--muted); letter-spacing: .03em; }
+td.num, th.num { text-align: right; }
+tr.best td { font-weight: 600; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; vertical-align: 0; }
+
+/* explorer */
+.scenes { display: flex; flex-wrap: wrap; gap: 8px; }
+.scene-btn { display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--panel); color: var(--fg); font: 500 13px var(--f-body); cursor: pointer; }
+.scene-btn img { width: 32px; height: 32px; border-radius: 5px; image-rendering: auto; }
+.scene-btn[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.scene-btn:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.explorer { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 24px; align-items: start; }
+@media (max-width: 760px) { .explorer { grid-template-columns: 1fr; } }
+.imgcol { display: grid; gap: 10px; }
+.canvas-box { position: relative; width: 100%; max-width: 340px; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: var(--line); cursor: crosshair; touch-action: none; }
+.canvas-box canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 13px; }
+select, input[type=range] { font: 13px var(--f-body); color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; max-width: 100%; }
+input[type=range] { padding: 0; accent-color: var(--accent); width: 100%; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; }
+.legend label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.legend .line { width: 18px; height: 0; border-top: 2.5px solid; }
+.chart { width: 100%; height: auto; display: block; }
+.chart text { fill: var(--muted); font: 11px var(--f-mono); }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .axis { stroke: var(--muted); stroke-width: 1; }
+.pixmetrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.pm { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: grid; gap: 2px; font-size: 13px; }
+.pm b { font: 600 15px var(--f-mono); }
+.bands { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 12px; }
+.band { display: grid; gap: 6px; font-size: 12px; }
+.band canvas { width: 100%; aspect-ratio: 1; image-rendering: pixelated; border-radius: 6px; background: var(--line); }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 20px; }
+ol, ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-width: 68ch; }
+code { font: 13px var(--f-mono); background: var(--line); padding: 1px 5px; border-radius: 4px; }
+.err { color: var(--bad); }
+@media (prefers-reduced-motion: no-preference) { .chart path.series { transition: d .15s; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Spectral recovery · CAVE · 400–700 nm · 31 bands</span>
+    <h1>Recovering 31-band spectra from a single RGB image</h1>
+    <div class="spectrum-rule" aria-hidden="true"></div>
+    <p class="muted">An RGB camera integrates the spectrum into three numbers per pixel. Networks trained on one benchmark camera learn
+      <em>that camera's</em> spectral response. Here, a pretrained NTIRE-2022 MST++ model is evaluated on held-out CAVE scenes,
+      then fine-tuned with an explicit camera forward model. Results are also shown for an RGB sensor no model saw during training.</p>
+  </header>
+
+  <section aria-labelledby="explore-h">
+    <h2 id="explore-h">Explore held-out scenes</h2>
+    <p class="muted">Click or drag on the image to inspect one pixel's spectrum (8×8 block mean). All scenes below were excluded from fine-tuning.</p>
+    <div class="scenes" id="scenes" role="group" aria-label="Scene"></div>
+    <div class="panel explorer">
+      <div class="imgcol">
+        <div class="canvas-box" id="cbox">
+          <canvas id="img" width="256" height="256" aria-label="Scene preview, click to select a pixel"></canvas>
+          <canvas id="overlay" width="256" height="256" aria-hidden="true"></canvas>
+        </div>
+        <div class="controls">
+          <label for="view">Show</label>
+          <select id="view"><option value="rgb">RGB preview</option></select>
+        </div>
+        <p class="muted" id="viewnote" style="font-size:12px"></p>
+      </div>
+      <div style="display:grid; gap:14px; min-width:0">
+        <div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:baseline">
+          <h3 id="spec-title">Spectrum</h3><span class="mono muted" id="pixpos" style="font-size:12px"></span>
+        </div>
+        <div class="legend" id="legend"></div>
+        <svg class="chart" id="spec" viewBox="0 0 640 300" role="img" aria-label="Spectrum at the selected pixel"></svg>
+        <div class="pixmetrics" id="pixmetrics"></div>
+      </div>
+    </div>
+    <div class="panel" style="display:grid; gap:14px">
+      <div style="display:flex; gap:16px; align-items:center; flex-wrap:wrap">
+        <h3>Single band</h3>
+        <label for="band" class="mono" id="bandlabel" style="font-size:13px; min-width:64px">550 nm</label>
+        <input id="band" type="range" min="0" max="30" value="15" style="flex:1; min-width:160px">
+      </div>
+      <div class="bands" id="bands"></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="res-h">
+    <h2 id="res-h">Results on 8 held-out scenes</h2>
+    <p class="muted">Full 512×512 scenes. Recovery is scored up to exposure: input and target are divided by the same scale.
+      MRAE is the NTIRE ranking metric; SAM measures spectral shape independent of brightness.</p>
+    <div class="tables" id="tables"></div>
+  </section>
+
+  <section aria-labelledby="fm-h">
+    <h2 id="fm-h">Forward model and training</h2>
+    <div class="cols">
+      <div class="panel" style="display:grid; gap:10px">
+        <h3>Camera spectral responses</h3>
+        <p class="muted" style="font-size:13px">Solid: CIE 1931 → linear sRGB, used for fine-tuning. Dashed: generic machine-vision RGB, used only for testing.</p>
+        <svg class="chart" id="cams" viewBox="0 0 480 240" role="img" aria-label="Camera spectral response curves"></svg>
+      </div>
+      <div class="panel" style="display:grid; gap:10px">
+        <h3>Fine-tuning curve</h3>
+        <p class="muted" style="font-size:13px">PSNR on held-out centre crops vs. step (CPU, batch 8, 64×64 patches, MRAE loss). Step 0 is the pretrained NTIRE model.</p>
+        <svg class="chart" id="curve" viewBox="0 0 480 240" role="img" aria-label="Training curve"></svg>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="m-h">
+    <h2 id="m-h">Method</h2>
+    <div class="cols">
+      <ol>
+        <li><b>Data.</b> CAVE (Columbia), 32 scenes, 512×512, 400–700 nm in 10 nm steps. 24 scenes train and 8 are held out.</li>
+        <li><b>Forward model.</b> <code>rgb = (cube · S) / s</code> and <code>target = cube / s</code>, where <code>S</code> is a 31×3 camera response and <code>s</code> a per-scene exposure scale. Training adds signal-dependent noise and exposure jitter.</li>
+        <li><b>Baselines.</b> Per-pixel linear and root-polynomial regression (Lin &amp; Finlayson 2017), fitted on the training scenes.</li>
+        <li><b>Pretrained.</b> MST++ (Cai et al., NTIRE 2022 winner, 1.6 M params) with the authors' released weights, used unchanged.</li>
+        <li><b>Fine-tuned.</b> The same MST++ fine-tuned on CAVE with the explicit sRGB forward model, using MRAE loss and cosine LR, on a laptop CPU. The run stopped at step 850 of 1,500 when the laptop ran low on memory. Results use the best checkpoint, from step 750 (about 35 minutes of training).</li>
+      </ol>
+      <ul>
+        <li><b>Main result.</b> Most of the gap between benchmark and real use comes from camera mismatch. The network capacity is not the limit.</li>
+        <li><b>Implication for a hyperspectral camera.</b> A measured spectral response, plus calibration in the training loop, matters as much as the architecture.</li>
+        <li><b>Limits.</b> CAVE is small and indoor-only, and its cubes are radiance under a single illuminant. The RGB images are simulated, not captured.</li>
+        <li><b>Next steps.</b> Use measured sensor responses, train with illuminant randomisation, add physics-consistency (re-projection) loss, and validate against spectrometer readings.</li>
+      </ul>
+    </div>
+  </section>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const COLORS = ["--m0", "--m1", "--m2", "--m3"];
+const SHORT = { "Root-poly regression": "Root-poly", "MST++ pretrained (NTIRE)": "MST++ pretrained",
+  "MST++ fine-tuned (sRGB)": "MST++ fine-tuned", "MST++ fine-tuned (camera-randomised)": "MST++ cam-rand" };
+let M, scene, bin, px = [32, 32], visible = {};
+const cache = {};
+
+function wlColor(nm) { // approximate visible-light colour for a wavelength
+  let r = 0, g = 0, b = 0;
+  if (nm < 440) { r = (440 - nm) / 60; b = 1; } else if (nm < 490) { g = (nm - 440) / 50; b = 1; }
+  else if (nm < 510) { g = 1; b = (510 - nm) / 20; } else if (nm < 580) { r = (nm - 510) / 70; g = 1; }
+  else if (nm < 645) { r = 1; g = (645 - nm) / 65; } else { r = 1; }
+  return `rgb(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)})`;
+}
+function viridis(t) {
+  const s = [[68,1,84],[59,82,139],[33,145,140],[94,201,98],[253,231,37]];
+  t = Math.min(1, Math.max(0, t)) * 4; const i = Math.min(3, Math.floor(t)), f = t - i;
+  return s[i].map((v, k) => Math.round(v + (s[i + 1][k] - v) * f));
+}
+
+async function boot() {
+  try {
+    M = await (await fetch("data/manifest.json")).json();
+  } catch (e) {
+    $("#explore-h").insertAdjacentHTML("afterend", `<p class="err">The result data could not be loaded (${e.message}). Reload the page to try again.</p>`);
+    return;
+  }
+  M.methods.forEach((m, i) => visible[m] = true);
+  const sel = $("#view");
+  M.methods.forEach((m, i) => sel.insertAdjacentHTML("beforeend", `<option value="${i}">Error map: ${SHORT[m] || m}</option>`));
+  sel.onchange = drawOverlay;
+  M.scenes.forEach((s, i) => {
+    const b = document.createElement("button");
+    b.className = "scene-btn"; b.setAttribute("aria-pressed", "false");
+    b.innerHTML = `<img src="data/${s.name}.png" alt="">${s.name.replaceAll("_", " ")}`;
+    b.onclick = () => loadScene(i); $("#scenes").append(b);
+  });
+  buildLegend(); drawTables(); drawCams(); drawCurve();
+  $("#band").oninput = drawBands;
+  const box = $("#cbox");
+  const pick = e => { const r = box.getBoundingClientRect();
+    px = [Math.min(M.grid - 1, Math.max(0, Math.floor((e.clientX - r.left) / r.width * M.grid))),
+          Math.min(M.grid - 1, Math.max(0, Math.floor((e.clientY - r.top) / r.height * M.grid)))];
+    drawOverlay(); drawSpectrum(); };
+  box.addEventListener("pointerdown", e => { box.setPointerCapture(e.pointerId); pick(e); });
+  box.addEventListener("pointermove", e => { if (e.buttons) pick(e); });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redrawAll);
+  new MutationObserver(redrawAll).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  const best = M.scenes.findIndex(s => s.name === "superballs");
+  loadScene(best >= 0 ? best : 0);
+}
+function redrawAll() { if (!bin) return; drawOverlay(); drawSpectrum(); drawCams(); drawCurve(); }
+
+async function loadScene(i) {
+  scene = M.scenes[i];
+  document.querySelectorAll(".scene-btn").forEach((b, k) => b.setAttribute("aria-pressed", k === i));
+  try {
+    bin = cache[scene.name] ||= Uint8Array.from(atob((await (await fetch(`data/${scene.name}.json`)).json()).b64), c => c.charCodeAt(0));
+  } catch (e) { $("#viewnote").textContent = `Could not load ${scene.name}. Choose the scene again to retry.`; return; }
+  const img = new Image();
+  img.onload = () => { $("#img").getContext("2d").drawImage(img, 0, 0, 256, 256); };
+  img.src = `data/${scene.name}.png`;
+  drawOverlay(); drawSpectrum(); drawBands();
+}
+
+const G = () => M.grid, B = () => M.bands;
+function spec(block, x, y) { // block 0 = ground truth, 1.. = methods
+  const off = block * G() * G() * B() + (y * G() + x) * B();
+  return Array.from(bin.subarray(off, off + B()), v => v / 255 * scene.vmax);
+}
+function band(block, b) {
+  const out = new Float32Array(G() * G()), base = block * G() * G() * B();
+  for (let i = 0; i < G() * G(); i++) out[i] = bin[base + i * B() + b] / 255;
+  return out;
+}
+
+function drawOverlay() {
+  const c = $("#overlay"), x = c.getContext("2d"), v = $("#view").value;
+  x.clearRect(0, 0, 256, 256);
+  if (v !== "rgb") {
+    const E = M.emap, base = (M.methods.length + 1) * G() * G() * B() + (+v) * E * E;
+    const id = x.createImageData(E, E);
+    for (let i = 0; i < E * E; i++) { const [r, g, b] = viridis(bin[base + i] / 255 / 0.5);
+      id.data.set([r, g, b, 255], i * 4); }
+    const t = new OffscreenCanvas(E, E); t.getContext("2d").putImageData(id, 0, 0);
+    x.imageSmoothingEnabled = false; x.drawImage(t, 0, 0, 256, 256);
+    $("#viewnote").textContent = "Per-pixel mean relative error. Dark = 0, yellow = 50% or more.";
+  } else $("#viewnote").textContent = "sRGB rendering of the ground-truth cube.";
+  const s = 256 / G();
+  x.strokeStyle = "#fff"; x.lineWidth = 2; x.strokeRect(px[0] * s - 3, px[1] * s - 3, s + 6, s + 6);
+  x.strokeStyle = "#000"; x.lineWidth = 1; x.strokeRect(px[0] * s - 4.5, px[1] * s - 4.5, s + 9, s + 9);
+}
+
+function buildLegend() {
+  const L = $("#legend");
+  L.innerHTML = `<span style="display:inline-flex;gap:6px;align-items:center"><span class="line" style="border-color:var(--gt)"></span>Ground truth</span>`;
+  M.methods.forEach((m, i) => {
+    const id = `lg${i}`;
+    L.insertAdjacentHTML("beforeend", `<label for="${id}"><input type="checkbox" id="${id}" checked>
+      <span class="line" style="border-color:var(${COLORS[i]});${i === 0 ? "border-top-style:dashed" : ""}"></span>${SHORT[m] || m}</label>`);
+    $("#" + id).onchange = e => { visible[m] = e.target.checked; drawSpectrum(); };
+  });
+}
+
+function drawSpectrum() {
+  const svg = $("#spec"), W = 640, H = 300, l = 46, r = 14, t = 12, b = 46, wl = M.wavelengths;
+  const gt = spec(0, ...px), preds = M.methods.map((m, i) => spec(i + 1, ...px));
+  const ymax = Math.max(0.05, ...gt, ...preds.filter((_, i) => visible[M.methods[i]]).flat()) * 1.1;
+  const X = w => l + (w - 400) / 300 * (W - l - r), Y = v => H - b - v / ymax * (H - t - b);
+  let s = "";
+  const step = ymax > 1 ? 0.25 : ymax > 0.5 ? 0.1 : ymax > 0.2 ? 0.05 : 0.02;
+  for (let v = 0; v <= ymax + 1e-9; v += step)
+    s += `<line class="grid" x1="${l}" x2="${W - r}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${l - 6}" y="${Y(v) + 4}" text-anchor="end">${v.toFixed(2)}</text>`;
+  for (let w = 400; w <= 700; w += 50) s += `<text x="${X(w)}" y="${H - b + 30}" text-anchor="middle">${w}</text>`;
+  for (let i = 0; i < wl.length; i++) s += `<rect x="${X(wl[i]) - 5}" y="${H - b + 4}" width="10" height="8" fill="${wlColor(wl[i])}"/>`;
+  s += `<text x="${W - r}" y="${H - 4}" text-anchor="end">wavelength (nm)</text>`;
+  s += `<text x="${l}" y="${t - 2}" text-anchor="start" dy="0">relative radiance</text>`;
+  const path = a => a.map((v, i) => `${i ? "L" : "M"}${X(wl[i]).toFixed(1)},${Y(v).toFixed(1)}`).join("");
+  preds.forEach((p, i) => { if (visible[M.methods[i]])
+    s += `<path class="series" d="${path(p)}" fill="none" stroke="${css(COLORS[i])}" stroke-width="2" ${i === 0 ? 'stroke-dasharray="5 4"' : ""}/>`; });
+  s += `<path class="series" d="${path(gt)}" fill="none" stroke="${css("--gt")}" stroke-width="2.6"/>`;
+  svg.innerHTML = s;
+  $("#pixpos").textContent = `block (${px[0]}, ${px[1]}) of ${G()}×${G()}`;
+  $("#spec-title").textContent = `Spectrum · ${scene.name.replaceAll("_", " ")}`;
+  const sam = (a, g) => { let d = 0, na = 0, ng = 0; a.forEach((v, i) => { d += v * g[i]; na += v * v; ng += g[i] * g[i]; });
+    return Math.acos(Math.min(1, d / (Math.sqrt(na * ng) + 1e-9))) * 180 / Math.PI; };
+  $("#pixmetrics").innerHTML = M.methods.map((m, i) => {
+    const sm = scene.metrics[m];
+    return `<div class="pm"><span><span class="sw" style="background:var(${COLORS[i]})"></span>${SHORT[m] || m}</span>
+      <b>${sam(preds[i], gt).toFixed(1)}°</b><span class="muted mono" style="font-size:11px">pixel SAM · scene PSNR ${sm.PSNR.toFixed(1)} dB</span></div>`;
+  }).join("");
+}
+
+function drawBands() {
+  const b = +$("#band").value, wl = M.wavelengths[b];
+  $("#bandlabel").textContent = `${wl} nm`;
+  const host = $("#bands"); host.innerHTML = "";
+  const items = [["Ground truth", 0]].concat(M.methods.map((m, i) => [SHORT[m] || m, i + 1]));
+  items.forEach(([name, blk]) => {
+    const d = document.createElement("div"); d.className = "band";
+    const c = document.createElement("canvas"); c.width = G(); c.height = G();
+    const ctx = c.getContext("2d"), id = ctx.createImageData(G(), G()), a = band(blk, b);
+    for (let i = 0; i < a.length; i++) { const v = Math.round(Math.min(1, a[i] * 1.3) * 255); id.data.set([v, v, v, 255], i * 4); }
+    ctx.putImageData(id, 0, 0);
+    d.append(c); d.insertAdjacentHTML("beforeend", `<span>${name}</span>`); host.append(d);
+  });
+}
+
+function drawTables() {
+  const T = { srgb: "Known camera (sRGB, used for fine-tuning)", machine_vision: "Unseen camera (machine-vision RGB)" };
+  $("#tables").innerHTML = Object.entries(T).filter(([c]) => M.summary[c]).map(([cam, title]) => {
+    const rows = Object.entries(M.summary[cam]);
+    const best = rows.reduce((a, b) => b[1].mean.MRAE < a[1].mean.MRAE ? b : a)[0];
+    return `<div class="panel" style="display:grid;gap:10px"><h3>${title}</h3><div class="tscroll"><table>
+      <thead><tr><th>Method</th><th class="num">MRAE ↓</th><th class="num">RMSE ↓</th><th class="num">PSNR ↑</th><th class="num">SAM ↓</th></tr></thead><tbody>
+      ${rows.map(([m, r]) => { const i = M.methods.indexOf(m); return `<tr class="${m === best ? "best" : ""}">
+        <td><span class="sw" style="background:${i >= 0 ? `var(${COLORS[i]})` : "var(--line)"}"></span>${m}</td>
+        <td class="num">${r.mean.MRAE.toFixed(3)}</td><td class="num">${r.mean.RMSE.toFixed(4)}</td>
+        <td class="num">${r.mean.PSNR.toFixed(2)} dB</td><td class="num">${r.mean.SAM.toFixed(2)}°</td></tr>`; }).join("")}
+      </tbody></table></div></div>`;
+  }).join("");
+}
+
+function lineChart(svg, W, H, series, xr, yr, xl, yl, xt, yt) {
+  const l = 44, r = 12, t = 14, b = 38;
+  const X = v => l + (v - xr[0]) / (xr[1] - xr[0]) * (W - l - r), Y = v => H - b - (v - yr[0]) / (yr[1] - yr[0]) * (H - t - b);
+  let s = "";
+  yt.forEach(v => s += `<line class="grid" x1="${l}" x2="${W - r}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${l - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`);
+  xt.forEach(v => s += `<text x="${X(v)}" y="${H - b + 16}" text-anchor="middle">${v}</text>`);
+  s += `<text x="${W - r}" y="${H - 4}" text-anchor="end">${xl}</text><text x="${l}" y="${t - 3}">${yl}</text>`;
+  series.forEach(({ pts, color, dash, dots }) => {
+    s += `<path d="${pts.map((p, i) => `${i ? "L" : "M"}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("")}" fill="none" stroke="${color}" stroke-width="2" ${dash ? 'stroke-dasharray="5 4"' : ""}/>`;
+    if (dots) pts.forEach(p => s += `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="3" fill="${color}"/>`);
+  });
+  svg.innerHTML = s;
+}
+function drawCams() {
+  const wl = M.wavelengths, ser = [], ch = ["#d33", "#2a2", "#36d"];
+  const all = [...M.cameras.srgb.flat(), ...M.cameras.machine_vision.flat()];
+  const lo = Math.min(0, ...all), hi = Math.max(...all) * 1.08;
+  [["srgb", false], ["machine_vision", true]].forEach(([c, dash]) => [0, 1, 2].forEach(k =>
+    ser.push({ pts: wl.map((w, i) => [w, M.cameras[c][i][k]]), color: ch[k], dash })));
+  const yt = [lo < 0 ? -0.05 : 0, 0, 0.05, 0.1, 0.15].filter((v, i, a) => v >= lo - 1e-9 && v <= hi && a.indexOf(v) === i);
+  lineChart($("#cams"), 480, 240, ser, [400, 700], [lo, hi], "wavelength (nm)", "response (normalised)", [400, 500, 600, 700], yt);
+}
+function drawCurve() {
+  const ser = [], cols = { "sRGB": css("--m2"), "camera-randomised": css("--m3") };
+  let ymin = 99, ymax = 0, xmax = 1;
+  Object.entries(M.curves).forEach(([k, rows]) => {
+    const pts = rows.map(r => [r.step, r.PSNR]); pts.forEach(p => { ymin = Math.min(ymin, p[1]); ymax = Math.max(ymax, p[1]); xmax = Math.max(xmax, p[0]); });
+    ser.push({ pts, color: cols[k] || css("--accent"), dots: true });
+  });
+  if (!ser.length) { $("#curve").innerHTML = `<text x="20" y="40">No training log found.</text>`; return; }
+  const lo = Math.floor(ymin / 2) * 2, hi = Math.ceil(ymax / 2) * 2 + 1, yt = [];
+  for (let v = lo; v <= hi; v += (hi - lo > 12 ? 4 : 2)) yt.push(v);
+  const xt = []; for (let v = 0; v <= xmax; v += xmax > 2000 ? 1000 : 500) xt.push(v);
+  lineChart($("#curve"), 480, 240, ser, [0, xmax], [lo, hi], "step", "PSNR (dB)", xt, yt);
+}
+boot();
+</script>

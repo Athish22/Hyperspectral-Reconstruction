@@ -1,0 +1,22 @@
+/data/
+third_party/
+models/pretrained/
+results/preds/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Environments, secrets, tooling
+.venv/
+venv/
+.env
+.claude/settings.local.json
+.pytest_cache/
+*.egg-info/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
